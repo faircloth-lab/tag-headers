@@ -66,15 +66,17 @@ def tag_headers(
     on_batch: Callable[[int], None] | None = None,
     batch_size: int = BATCH_SIZE,
     threads: int | None = None,
-) -> int:
+    i7: str | None = None,
+) -> tuple[int, int]:
     """Rewrite R1/R2 headers so the index field is I1+I2 and any UMI field
     (8th colon field of the read name, e.g. :rACGTACGT) is dropped. Returns the
-    record count.
+    record count and the number of records dropped because the I1 read did not
+    match i7 exactly (always 0 when i7 is None).
 
     threads is the total CPU budget; each of the two pigz compressors gets half.
     """
     per_writer = max(1, threads // 2) if threads else None
-    n = 0
+    n = dropped = 0
     with ExitStack() as stack:
         procs = []
         readers = []
@@ -107,10 +109,13 @@ def tag_headers(
             ids = {x[0].split(" ")[0] for x in (a, b, c, d)}
             if len(ids) != 1:
                 raise ValueError(f"read ID mismatch at record {n + 1}: {sorted(ids)}")
-            index = f"{a[1]}+{b[1]}"
-            w1.write(tag_record(c, index))
-            w2.write(tag_record(d, index))
             n += 1
+            if i7 and a[1] != i7:
+                dropped += 1
+            else:
+                index = f"{a[1]}+{b[1]}"
+                w1.write(tag_record(c, index))
+                w2.write(tag_record(d, index))
             pending += 1
             if pending == batch_size:
                 if on_batch:
@@ -123,4 +128,4 @@ def tag_headers(
         for proc in procs:
             if proc.wait() != 0:
                 raise RuntimeError(f"pigz exited with status {proc.returncode}")
-    return n
+    return n, dropped

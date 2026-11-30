@@ -45,8 +45,13 @@ exists = click.Path(exists=True, dir_okay=False, path_type=Path)
     help="CPUs to use for compression, split across the two outputs. "
     "Defaults to $SLURM_CPUS_PER_TASK, else pigz decides.",
 )
+@click.option(
+    "--i7",
+    callback=lambda ctx, param, v: v.upper() if v else v,
+    help="Expected i7 index. Only reads whose I1 sequence matches it exactly are kept.",
+)
 @click.option("--batch-size", type=int, default=50_000, show_default=True)
-def main(i1, i2, r1, r2, out_dir, total, threads, batch_size):
+def main(i1, i2, r1, r2, out_dir, total, threads, i7, batch_size):
     """Append the I2 index to the I1 index in the R1/R2 FASTQ headers.
 
     Header comment 1:N:0:ACGT becomes 1:N:0:ACGT+TTGCAAGT, and any UMI field
@@ -71,7 +76,7 @@ def main(i1, i2, r1, r2, out_dir, total, threads, batch_size):
     with Progress(*columns, console=console, transient=True) as progress:
         task = progress.add_task("Tagging headers", total=total)
         try:
-            n = tag_headers(
+            n, dropped = tag_headers(
                 i1,
                 i2,
                 r1,
@@ -81,6 +86,7 @@ def main(i1, i2, r1, r2, out_dir, total, threads, batch_size):
                 on_batch=lambda k: progress.advance(task, k),
                 batch_size=batch_size,
                 threads=threads,
+                i7=i7,
             )
         except (ValueError, RuntimeError) as e:
             raise click.ClickException(str(e))
@@ -89,7 +95,10 @@ def main(i1, i2, r1, r2, out_dir, total, threads, batch_size):
     table = Table(title="tag-headers summary")
     table.add_column("Item")
     table.add_column("Value", justify="right")
-    table.add_row("Records", f"{n:,}")
+    table.add_row("Records read", f"{n:,}")
+    if i7:
+        table.add_row(f"Dropped (I1 != {i7})", f"{dropped:,}")
+    table.add_row("Records written", f"{n - dropped:,}")
     table.add_row("Elapsed", f"{elapsed:.1f} s")
     table.add_row("Rate", f"{n / elapsed:,.0f} records/s" if elapsed else "n/a")
     table.add_row("Output R1", str(out_r1))

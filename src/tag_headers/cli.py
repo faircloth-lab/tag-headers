@@ -49,7 +49,8 @@ exists = click.Path(exists=True, dir_okay=False, path_type=Path)
 def main(i1, i2, r1, r2, out_dir, total, threads, batch_size):
     """Append the I2 index to the I1 index in the R1/R2 FASTQ headers.
 
-    Header comment 1:N:0:ACGT becomes 1:N:0:ACGT+TTGCAAGT. Reads are matched
+    Header comment 1:N:0:ACGT becomes 1:N:0:ACGT+TTGCAAGT, and any UMI field
+    (e.g. :rTTGCAAGT) is removed from the read name. Reads are matched
     across all four files by ID; any mismatch aborts the run.
     """
     out_dir.mkdir(parents=True, exist_ok=True)

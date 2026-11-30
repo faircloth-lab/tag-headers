@@ -31,7 +31,7 @@ def open_out(
     if shutil.which("pigz"):
         raw = open(path, "wb")  # noqa: SIM115
         proc = subprocess.Popen(
-            ["pigz", "-c"],
+            ["pigz", "-c", *(["-p", str(threads)] if threads else [])],
             stdin=subprocess.PIPE,
             stdout=raw,
             text=True,
@@ -50,6 +50,8 @@ def read_record(f: IO[str]) -> tuple[str, str, str, str] | None:
 
 def tag_record(rec: tuple[str, str, str, str], index: str) -> str:
     name, _, comment = rec[0].partition(" ")
+    if name.count(":") == 7:
+        name = name.rsplit(":", 1)[0]
     prefix = comment.rsplit(":", 1)[0] if comment else "1:N:0"
     return f"{name} {prefix}:{index}\n{rec[1]}\n{rec[2]}{rec[3]}"
 
@@ -65,7 +67,9 @@ def tag_headers(
     batch_size: int = BATCH_SIZE,
     threads: int | None = None,
 ) -> int:
-    """Rewrite R1/R2 headers so the index field is I1+I2. Returns the record count.
+    """Rewrite R1/R2 headers so the index field is I1+I2 and any UMI field
+    (8th colon field of the read name, e.g. :rACGTACGT) is dropped. Returns the
+    record count.
 
     threads is the total CPU budget; each of the two pigz compressors gets half.
     """

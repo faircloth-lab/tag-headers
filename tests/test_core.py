@@ -87,3 +87,17 @@ def test_threads(tmp_path):
     assert res.exit_code == 0, res.output
     with gzip.open(out / "r1.fastq.gz", "rt") as f:
         assert f.readline().strip() == "@r1 1:N:0:AAAAAAAA+CCCCCCCC"
+
+
+def test_strips_umi(tmp_path):
+    rid = "LH1:543:FC:6:1101:6609:1069:rCTCACCTG"
+    p = make(tmp_path, ids=(rid,))
+    tag_headers(
+        p["i1"], p["i2"], p["r1"], p["r2"], tmp_path / "o1.gz", tmp_path / "o2.gz"
+    )
+    for o, r in (("o1.gz", "1"), ("o2.gz", "2")):
+        with gzip.open(tmp_path / o, "rt") as f:
+            assert (
+                f.readline().strip()
+                == f"@LH1:543:FC:6:1101:6609:1069 {r}:N:0:AAAAAAAA+CCCCCCCC"
+            )
